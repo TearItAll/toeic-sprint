@@ -227,6 +227,8 @@ mark.ev { background: var(--hl); color: inherit; border-radius: 3px; padding: 0 
 .ptrans { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--paper) }
 .ptrans summary { cursor: pointer; font-weight: 700; color: var(--print) }
 .ptrans div { white-space: pre-wrap; margin-top: 8px; font-size: 14.5px; line-height: 1.8 }
+.passage.lpanel { white-space: normal }
+.passage.lpanel .ptitle { margin-bottom: 6px }
 .passage.inline { position: static; max-height: none; font-size: 15px; padding: 16px }
 .cbar { display: grid; grid-template-columns: 84px minmax(0, 1fr) 24px; gap: 8px; align-items: center; font-size: 13px }
 .cbar i { display: block; height: 8px; border-radius: 4px; background: var(--print); min-width: 4px }
@@ -422,6 +424,25 @@ details.rev[open] { box-shadow: var(--shadow-lift) }
   .passage { padding: 18px }
   .nav[aria-current="page"]::before { display: none }
 }
+/* 手機作答畫面：文章框、題目、選項都縮緊，作答時藏起底部導覽列，讓選項多露出來 */
+@media (max-width: 720px) {
+  body:has(.qbar) .tabs { display: none }
+  body:has(.qbar) main { padding-top: 8px; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)) }
+  .qbar { padding: 8px 0 }
+  .passage { max-height: 30vh; padding: 12px 14px; font-size: 14.5px; line-height: 1.65 }
+  .passage.folded { max-height: 64px }
+  .qcard { padding: 14px 14px; gap: 10px }
+  .qhead { gap: 6px; padding-right: 76px }
+  .qnum { font-size: 15px; padding: 1px 8px; border-radius: 8px }
+  .qhead .star { padding: 2px 9px; font-size: 12px }
+  .stem { font-size: 16.5px; line-height: 1.55 }
+  .stem-zh { font-size: 14px; margin-top: -4px }
+  .opt { grid-template-columns: 26px minmax(0, 1fr) auto; gap: 9px; padding: 7px 10px; font-size: 15px; line-height: 1.4; border-radius: 11px }
+  .opt .mark { font-size: 11px }
+  .audio { padding: 10px; gap: 10px }
+  .audio .play { width: 48px; height: 48px; flex: none }
+  .passage.lpanel { padding: 10px 12px }
+}
 @media (prefers-reduced-motion: reduce) { .btn, .mode, .opt { transition: none } .btn:hover, .mode:hover, .opt:hover { transform: none !important } }
 </style>
 
@@ -441,6 +462,7 @@ details.rev[open] { box-shadow: var(--shadow-lift) }
 <script src="listen.js"></script>
 <script src="listen2.js"></script>
 <script src="listen3.js"></script>
+<script src="mock.js"></script>
 <script src="audio/index.js"></script>
 <script>
 "use strict";
@@ -472,6 +494,16 @@ P7.forEach((s, i) => {
   s.qs.forEach((r, k) => { const qid = id + "-" + k; SETS[id].qids.push(qid);
     Q[qid] = { id: qid, part: s.part, set: id, skill: r[0], stem: r[1], opts: r[2], ans: r[3], expl: r[4], zh: r[5], oz: r[6], ev: r[7] }; });
 });
+// 模考專用題（mock.js）標上 mock＝第幾份卷子；練習、專項、前測都不會抽到
+const MOCKS = (window.MOCK_FORMS || []).map((f, k) => {
+  const sets = [...f.p34.map(i => "p34-" + i), ...f.p6.map(i => "p6-" + i), ...f.p7.map(i => "p7-" + i)];
+  const singles = [...f.p2.map(i => "p2-" + i), ...f.p5.map(i => "p5-" + i)];
+  sets.forEach(s => { SETS[s].mock = k + 1; SETS[s].qids.forEach(id => Q[id].mock = k + 1); });
+  singles.forEach(id => Q[id].mock = k + 1);
+  const ids = [...singles, ...sets.flatMap(s => SETS[s].qids)];
+  return { n: k + 1, title: f.title, f, ids };
+});
+const inPool = id => !Q[id].mock, setInPool = s => !SETS[s].mock;
 // 進階題（bank3.js）標上 hard，介面顯示「進階」
 const HD = window.HARD || {}, HE = window.HARD_END || {}; // HARD_END 之後（bank4.js）是一般難度
 Object.values(Q).forEach(q => { const m = q.id.match(/^p([567])-(\d+)/); if (m && HD["p" + m[1]] != null && +m[2] >= HD["p" + m[1]] && !(HE["p" + m[1]] != null && +m[2] >= HE["p" + m[1]])) q.hard = 1; });
@@ -483,7 +515,7 @@ const bankCount = () => Object.keys(Q).length;
 (window.ZH7 || []).forEach((z, i) => { const set = SETS["p7-" + i]; if (!set) return; set.zh = z.t; set.w = z.w; z.q.forEach((x, k) => { const q = Q[set.qids[k]]; q.zh = x[0]; q.oz = x[1]; q.ev = x[2]; }); });
 
 /* ---------- 狀態與儲存 ---------- */
-const APP_VERSION = "2026.11.21";
+const APP_VERSION = "2026.11.30";
 const LSKEY = "toeic-sprint-v1";
 const fresh = () => ({ v: 1, goal: 750, pre: null, q: {}, sk: {}, hist: [], daily: {}, vocab: {}, my: {}, ai: [], chat: {}, goalQ: 0, fav: {}, updated: 0 });
 let S = fresh();
@@ -733,16 +765,16 @@ function pickWeighted(ids, n) {
   }
   return out;
 }
-const freshSets = part => shuffle(Object.keys(SETS).filter(s => SETS[s].part === part)).sort((a, b) => SETS[b].qids.filter(id => !S.q[id]).length - SETS[a].qids.filter(id => !S.q[id]).length);
-const idsOf = part => Object.keys(Q).filter(id => Q[id].part === part && !Q[id].set);
+const freshSets = part => shuffle(Object.keys(SETS).filter(s => SETS[s].part === part && setInPool(s))).sort((a, b) => SETS[b].qids.filter(id => !S.q[id]).length - SETS[a].qids.filter(id => !S.q[id]).length);
+const idsOf = part => Object.keys(Q).filter(id => Q[id].part === part && !Q[id].set && inPool(id));
 function coverage(part) {
-  const ids = Object.keys(Q).filter(id => Q[id].part === part);
+  const ids = Object.keys(Q).filter(id => Q[id].part === part && inPool(id));
   return { seen: ids.filter(id => S.q[id]).length, total: ids.length };
 }
 function pickSets(part, c) {
   const out = [];
   while (out.length < c) {
-    const ids = Object.keys(SETS).filter(s => SETS[s].part === part && !out.includes(s));
+    const ids = Object.keys(SETS).filter(s => SETS[s].part === part && setInPool(s) && !out.includes(s));
     if (!ids.length) break;
     const sc = ids.map(s => ({ s, w: SETS[s].qids.filter(id => !S.q[id]).length * 10 + SETS[s].qids.reduce((a, id) => a + weightFor(id), 0) / SETS[s].qids.length + Math.random() * 0.2 }));
     sc.sort((a, b) => b.w - a.w); out.push(sc[0].s);
@@ -750,7 +782,7 @@ function pickSets(part, c) {
   return out;
 }
 function pickSet(part) {
-  const ids = Object.keys(SETS).filter(s => SETS[s].part === part);
+  const ids = Object.keys(SETS).filter(s => SETS[s].part === part && setInPool(s));
   const scored = ids.map(s => ({ s, w: SETS[s].qids.filter(id => !S.q[id]).length * 10 + SETS[s].qids.reduce((a, id) => a + weightFor(id), 0) / SETS[s].qids.length + Math.random() * 0.2 }));
   scored.sort((a, b) => b.w - a.w); return scored[0].s;
 }
@@ -777,7 +809,7 @@ const builders = {
     Object.keys(SKILLS).filter(k => SKILLS[k].group === "G").forEach(k => { const c = shuffle(idsOf(5).filter(id => Q[id].skill === k))[0]; if (c) p5.push(c); });
     shuffle(idsOf(5).filter(id => !p5.includes(id))).slice(0, 3).forEach(id => p5.push(id));
     const p3 = pickSet(3);
-    const pg = [...p2.map(id => ({ qids: [id] })), { set: p3, qids: [] }, ...shuffle(p5).map(id => ({ qids: [id] })), { set: "p6-" + Math.floor(Math.random() * P6.length), qids: [] }, { set: "p7-" + Math.floor(Math.random() * P7.length), qids: [] }];
+    const pg = [...p2.map(id => ({ qids: [id] })), { set: p3, qids: [] }, ...shuffle(p5).map(id => ({ qids: [id] })), { set: shuffle(Object.keys(SETS).filter(s => SETS[s].part === 6 && setInPool(s)))[0], qids: [] }, { set: shuffle(Object.keys(SETS).filter(s => SETS[s].part === 7 && setInPool(s)))[0], qids: [] }];
     pg.forEach(p => { if (p.set) p.qids = SETS[p.set].qids.slice(); });
     return newSession({ kind: "diag", mode: "test", title: "程度前測", pages: pg, limit: 25 * 60 });
   },
@@ -802,16 +834,21 @@ const builders = {
     return newSession({ kind: "part", title: "Part " + part + " 練習", pages: pages(pickWeighted(idsOf(part).concat(part === 5 ? S.ai.map(q => q.id) : []), n)) });
   },
   skill(sk) {
-    const ids = Object.keys(Q).filter(id => Q[id].skill === sk);
+    const ids = Object.keys(Q).filter(id => Q[id].skill === sk && inPool(id));
     return newSession({ kind: "skill", title: SKILLS[sk].name + " 專項", pages: pages(pickWeighted(ids, 10)) });
   },
   fav(ids) { return newSession({ kind: "fav", title: "收藏題複習", pages: pages(shuffle(ids)).slice(0, 20) }); },
   review(ids) { return newSession({ kind: "review", title: "錯題複習", pages: pages(shuffle(ids).slice(0, 15)) }); },
-  mock() {
+  mock(form) {
+    if (form) {
+      const m = MOCKS[form - 1], f = m.f, sets = a => a.map(s => ({ set: s, qids: SETS[s].qids.slice() }));
+      return newSession({ kind: "mock", form, mode: "test", title: m.title, limit: 45 * 60,
+        pages: [...f.p2.map(i => ({ qids: ["p2-" + i] })), ...sets(f.p34.map(i => "p34-" + i)), ...f.p5.map(i => ({ qids: ["p5-" + i] })), ...sets([...f.p6.map(i => "p6-" + i), ...f.p7.map(i => "p7-" + i)])] });
+    }
     const p2 = pickWeighted(idsOf(2), 10), p5 = pickWeighted(idsOf(5), 20);
     const p6 = freshSets(6).slice(0, 2), p7 = freshSets(7).slice(0, 3), p3 = freshSets(3).slice(0, 2), p4 = freshSets(4).slice(0, 1);
     const sets = a => a.map(s => ({ set: s, qids: SETS[s].qids.slice() }));
-    return newSession({ kind: "mock", mode: "test", title: "迷你模考", limit: 45 * 60,
+    return newSession({ kind: "mock", mode: "test", title: "隨機模考", limit: 45 * 60,
       pages: [...p2.map(id => ({ qids: [id] })), ...sets([...p3, ...p4]), ...p5.map(id => ({ qids: [id] })), ...sets([...p6, ...p7])] });
   }
 };
@@ -890,16 +927,20 @@ function examPlay(id) {
   return true;
 }
 const examRate = () => session && session.mode === "test" && !session.done ? 0.92 : tts.rate;
+// claude.ai 版有檔案數上限，沒放慢速音檔：選「慢」時改用標準音檔放慢到 0.9 倍
+const NOSLOW = !!window.claude;
+const auTag = (base, rate) => rate < 0.85 && !NOSLOW ? base + "s" : base;
+const auRate = rate => rate > 1 ? 1.1 : rate < 0.85 && NOSLOW ? 0.9 : 1;
 async function playSet(set) {
   if (!examPlay(set.id)) return;
   stopSpeech();
   const setOn = on => { const b = document.getElementById("play-" + set.id); if (b) b.classList.toggle("on", on); };
   setOn(true);
-  const rate = examRate(), slow = rate < 0.85, tag = slow ? "p34s" : "p34", seg = window.AUDIO && AUDIO[tag] && AUDIO[tag][set.n];
+  const rate = examRate(), tag = auTag("p34", rate), seg = window.AUDIO && AUDIO[tag] && AUDIO[tag][set.n];
   if (seg) {
     const nl = seg.length - 3;
     const clips = seg.map((r, i) => [...r, i === 0 ? 0.5 : i < nl - 1 ? 0.35 : i === nl - 1 ? 1.2 : 1.5]);
-    if (await auPlay(tag + "-" + set.n, clips, rate > 1 ? 1.1 : 1, () => setOn(false))) return;
+    if (await auPlay(tag + "-" + set.n, clips, auRate(rate), () => setOn(false))) return;
   }
   speakSeq([...P34[set.n].lines.map(l => l[1]), ...set.qids.map(id => Q[id].stem)], () => setOn(false));
 }
@@ -908,12 +949,12 @@ async function playP2(q) {
   stopSpeech();
   const order = session.perm[q.id], setOn = on => { const b = $("#play-" + CSS.escape(q.id)); if (b) b.classList.toggle("on", on); };
   setOn(true);
-  const rate = examRate(), slow = rate < 0.85, tag = slow ? "p2s" : "p2", n = q.id.slice(3), seg = window.AUDIO && AUDIO[tag] && AUDIO[tag][n];
+  const rate = examRate(), tag = auTag("p2", rate), n = q.id.slice(3), seg = window.AUDIO && AUDIO[tag] && AUDIO[tag][n];
   if (seg) {
     // 檔案內順序：問句、字母 A B C、選項 1 2 3
     const clips = [[...seg[0], 0.7]];
     order.forEach((o, i) => { clips.push([...seg[1 + i], 0.05], [...seg[4 + o], 0.6]); });
-    if (await auPlay(tag + "-" + n, clips, rate > 1 ? 1.1 : 1, () => setOn(false))) return;
+    if (await auPlay(tag + "-" + n, clips, auRate(rate), () => setOn(false))) return;
   }
   speakSeq([q.stem, ...order.map((o, i) => LET[i] + ". " + q.opts[o])], () => setOn(false));
 }
@@ -1187,11 +1228,27 @@ function normalizeAi(raw, fallbackSkill) {
 }
 
 /* ---------- 頁面：模考 ---------- */
+// 每份模考卷：做過幾次、第一次的推估分數。第一次做的題目全是新題，估分最準
+function mockStatus(m) {
+  const runs = S.hist.filter(x => x.kind === "mock" && x.form === m.n);
+  const seen = m.ids.filter(id => S.q[id]).length;
+  return { runs, first: runs[0], seen };
+}
+function mockCards() {
+  const forms = MOCKS.map(m => {
+    const st = mockStatus(m), fresh = !st.seen;
+    return `<button class="mode" data-mockform="${m.n}" style="${fresh ? "border:2px solid var(--print)" : ""}"><span class="part-tag">45 分鐘 · ${m.ids.length} 題 · 模考專用題</span><h3>${m.title}</h3>
+      <span class="muted">${fresh ? "還沒做過。全部是平常練習抽不到的新題，交卷後用整份卷子推估分數。" : `已做過 ${st.runs.length || 1} 次${st.first && st.first.est ? `，第一次推估 <b class="num">${st.first.est}</b> 分` : ""}。再做一次可以練手感，但題目做過了，分數會改用長期推估。`}</span>
+      <span class="meta">${fresh ? "建議每週做 1 份" : st.first ? new Date(st.first.t).toLocaleDateString("zh-TW") + " 做過" : "做過"}</span></button>`;
+  }).join("");
+  const left = MOCKS.filter(m => !mockStatus(m).seen).length;
+  return forms + `<button class="mode" data-start="mock"><span class="part-tag">45 分鐘 · 約 60 題 · 練習題庫</span><h3>隨機模考</h3><span class="muted">從平常的練習題庫抽題，題型比例同模考卷。${left ? "模考卷還沒做完時，建議先做模考卷，估分比較準。" : "模考卷都做過了，可以用這個繼續練習；練習題庫做過的題目不列入估分。"}聽力每段只播一次、不能看原文、固定標準語速。</span><span class="meta">隨時都能做</span></button>`;
+}
 function viewMock() {
   const mocks = S.hist.filter(h => h.kind === "mock" || h.kind === "diag");
   return `<header><div class="eyebrow">Timed test</div><h1 style="font-size:30px;margin-top:6px">限時測驗</h1><p class="muted" style="margin:6px 0 0">測驗模式不會即時顯示答案，交卷後才看分數、預估成績與逐題解析。</p></header>
   <section class="grid g2">
-    <button class="mode" data-start="mock" style="border:2px solid var(--print)"><span class="part-tag">45 分鐘 · 約 60 題</span><h3>迷你模考</h3><span class="muted">聽力：Part 2 十題、Part 3 兩組、Part 4 一組；閱讀：Part 5 二十題、Part 6 兩篇、Part 7 三篇。題型比例接近正式考試。考試模式：聽力每段只播一次、不能看原文、固定標準語速；交卷後依官方成績基準推估分數。</span><span class="meta">建議每週做 1 次</span></button>
+    ${mockCards()}
     <button class="mode" data-start="diag"><span class="part-tag">25 分鐘 · 約 31 題</span><h3>${S.pre ? "重做程度前測" : "程度前測"}</h3><span class="muted">每個文法項目至少一題，用來重新校正你的技能分析。考試模式：聽力每段只播一次。</span><span class="meta">${S.pre ? "第一次前測：" + new Date(S.pre.at).toLocaleDateString("zh-TW") : "還沒做過"}</span></button>
   </section>
   <div class="card"><div class="eyebrow">測驗紀錄</div>
@@ -1297,7 +1354,7 @@ function spItem(w) {
     // 生字簿裡的字：從題庫找一個有中文翻譯、含這個字的句子
     for (const id of Object.keys(Q)) {
       const q = Q[id];
-      if (q.part !== 5 || !q.zh) continue;
+      if (q.part !== 5 || !q.zh || q.mock) continue;
       const s = q.stem.replace(/-{5,}/, q.opts[q.ans]);
       if (spFindForm(w[0], s)) { it.ex = s; it.zh = q.zh; break; }
     }
@@ -1495,9 +1552,9 @@ function viewQuiz() {
   const set = page.set ? SETS[page.set] : null;
   const shown = set ? set.qids.filter(id => revealed(id)) : [];
   const setNote = set && s.mode === "practice" && !shown.length ? `<p class="muted set-note">這組題目全部作答完才會一起對答案、顯示詳解，作答完前可以改選。</p>` : "";
-  const listenPanel = set && set.listen ? `<div class="passage"><span class="ptitle">Part ${set.part} · ${set.part === 3 ? "簡短對話" : "簡短獨白"}</span>
-    <div class="audio" style="white-space:normal;font-family:var(--f-body)"><button class="play" id="play-${set.id}" data-playset="${set.id}" aria-label="播放音檔" ${s.mode === "test" && !s.done && s.played && s.played[set.id] ? "disabled" : ""}>${svg("play")}</button><div style="min-width:0"><b>${set.part === 3 ? "聽一段對話" : "聽一段獨白"}，回答右邊三題</b><div class="muted" style="font-size:13px">${s.mode === "test" && !s.done ? (s.played && s.played[set.id] ? "已播放。考試模式每段只播一次。" : "考試模式：只能播放一次，固定標準語速。題目也會唸出來。") + `<span hidden>` : ""}題目也會唸出來 · 語速 <select id="rate">${[[0.8, "慢"], [0.92, "標準"], [1.05, "快"]].map(([v, l]) => `<option value="${v}" ${tts.rate === v ? "selected" : ""}>${l}</option>`).join("")}</select>${!s.showText && s.mode === "practice" && shown.length < set.qids.length ? ` · <button class="btn ghost sm" data-showtext style="padding:2px 10px">顯示原文</button>` : ""}${s.mode === "test" && !s.done ? "</span>" : ""}</div></div></div>
-    ${shown.length === set.qids.length || s.showText ? `<div style="margin-top:14px">${passageHtml(set, shown.map(id => Q[id].ev).filter(Boolean))}</div><div style="white-space:normal;font-family:var(--f-body);font-size:15px;margin-top:14px">${setExtras(set)}</div>` : `<p class="muted" style="white-space:normal;font-family:var(--f-body);font-size:14px;margin:14px 0 0">先看右邊的題目，再按播放。三題都作答後會顯示原文、中文翻譯和答題線索。</p>`}</div>` : "";
+  const listenPanel = set && set.listen ? `<div class="passage lpanel"><span class="ptitle">Part ${set.part} · ${set.part === 3 ? "簡短對話" : "簡短獨白"}</span>
+    <div class="audio" style="white-space:normal;font-family:var(--f-body)"><button class="play" id="play-${set.id}" data-playset="${set.id}" aria-label="播放音檔" ${s.mode === "test" && !s.done && s.played && s.played[set.id] ? "disabled" : ""}>${svg("play")}</button><div style="min-width:0"><b>${set.part === 3 ? "聽一段對話" : "聽一段獨白"}，回答這組題目</b><div class="muted" style="font-size:13px">${s.mode === "test" && !s.done ? (s.played && s.played[set.id] ? "已播放。考試模式每段只播一次。" : "考試模式：只能播放一次，固定標準語速。題目也會唸出來。") + `<span hidden>` : ""}題目也會唸出來 · 語速 <select id="rate">${[[0.8, "慢"], [0.92, "標準"], [1.05, "快"]].map(([v, l]) => `<option value="${v}" ${tts.rate === v ? "selected" : ""}>${l}</option>`).join("")}</select>${!s.showText && s.mode === "practice" && shown.length < set.qids.length ? ` · <button class="btn ghost sm" data-showtext style="padding:2px 10px">顯示原文</button>` : ""}${s.mode === "test" && !s.done ? "</span>" : ""}</div></div></div>
+    ${shown.length === set.qids.length || s.showText ? `<div style="margin-top:14px;white-space:pre-wrap">${passageHtml(set, shown.map(id => Q[id].ev).filter(Boolean))}</div><div style="white-space:normal;font-family:var(--f-body);font-size:15px;margin-top:14px">${setExtras(set)}</div>` : `<p class="muted" style="white-space:normal;font-family:var(--f-body);font-size:14px;margin:14px 0 0">先看題目，再按播放。這組題目都作答後會顯示原文、中文翻譯和答題線索。</p>`}</div>` : "";
   const body = set && set.listen ? `<div class="set">${listenPanel}<div style="display:flex;flex-direction:column;gap:14px;min-width:0">${setNote}${cards}</div></div>` : set ? `<div class="set"><div class="passage ${s.fold ? "folded" : ""}"><div class="phead"><span class="ptitle">Part ${set.part} · ${esc(set.title)}</span><button class="pfold" data-pfold aria-expanded="${!s.fold}">${s.fold ? "展開文章" : "收合文章"}</button></div>${set.head ? `<span class="head">${esc(set.head)}</span>` : ""}${passageHtml(set, shown.map(id => Q[id].ev).filter(Boolean))}${shown.length === set.qids.length ? `<div style="white-space:normal;font-family:var(--f-body);font-size:15px;margin-top:14px">${setExtras(set)}</div>` : ""}</div><div style="display:flex;flex-direction:column;gap:14px;min-width:0">${setNote}${cards}</div></div>` : cards;
   const pageDone = page.qids.every(id => s.ans[id] != null);
   const last = s.idx === s.pages.length - 1;
@@ -1541,7 +1598,7 @@ function finish(force) {
   const c = ids.filter(id => s.ans[id] === Q[id].ans).length;
   const lIds = ids.filter(id => Q[id].part <= 4), rIds = ids.filter(id => Q[id].part >= 5);
   const acc = a => a.length ? a.filter(id => s.ans[id] === Q[id].ans).length / a.length : null;
-  const h = { t: Date.now(), kind: s.kind, title: s.title, n: ids.length, c };
+  const h = { t: Date.now(), kind: s.kind, title: s.title, n: ids.length, c }; if (s.form) h.form = s.form;
   if (s.kind === "diag" || s.kind === "mock") {
     const fresh = a => a.filter(id => !s.before[id]);
     const fl = fresh(lIds), fr = fresh(rIds);
@@ -1730,6 +1787,7 @@ document.addEventListener("click", e => {
     if (run) return run.ctl.abort();
     return chatSend(d.chatsend, document.getElementById("chatinput-" + d.chatsend).value);
   }
+  if (d.mockform) return startSession(builders.mock(+d.mockform));
   if (d.start) return startSession(builders[d.start]());
   if (d.part) return startSession(builders.part(+d.part, +d.n));
   if (d.skill) return startSession(builders.skill(d.skill));
