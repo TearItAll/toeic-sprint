@@ -465,6 +465,8 @@ details.rev[open] { box-shadow: var(--shadow-lift) }
 <script src="mock.js"></script>
 <script src="bank5.js"></script>
 <script src="listen4.js"></script>
+<script src="bank6.js"></script>
+<script src="listen5.js"></script>
 <script src="audio/index.js"></script>
 <script>
 "use strict";
@@ -517,7 +519,7 @@ const bankCount = () => Object.keys(Q).length;
 (window.ZH7 || []).forEach((z, i) => { const set = SETS["p7-" + i]; if (!set) return; set.zh = z.t; set.w = z.w; z.q.forEach((x, k) => { const q = Q[set.qids[k]]; q.zh = x[0]; q.oz = x[1]; q.ev = x[2]; }); });
 
 /* ---------- 狀態與儲存 ---------- */
-const APP_VERSION = "2026.12.01";
+const APP_VERSION = "2026.12.12";
 const LSKEY = "toeic-sprint-v1";
 const fresh = () => ({ v: 1, goal: 750, pre: null, q: {}, sk: {}, hist: [], daily: {}, vocab: {}, my: {}, ai: [], chat: {}, goalQ: 0, fav: {}, updated: 0 });
 let S = fresh();
@@ -563,7 +565,7 @@ function mergeState(a, b) {
   out.vocab = Object.assign({}, a.vocab); for (const [w, v] of Object.entries(b.vocab || {})) { const m = out.vocab[w]; if (!m || (v.due || 0) > (m.due || 0)) out.vocab[w] = v; }
   out.my = Object.assign({}, a.my, b.my);
   out.fav = Object.assign({}, a.fav); for (const [id, t] of Object.entries(b.fav || {})) if (Math.abs(t) > Math.abs(out.fav[id] || 0)) out.fav[id] = t;
-  const ai = new Map(); [...(a.ai || []), ...(b.ai || [])].forEach(x => ai.set(x.id, x)); out.ai = [...ai.values()].slice(-60);
+  const ai = new Map(); [...(a.ai || []), ...(b.ai || [])].forEach(x => ai.set(x.id, x)); out.ai = [...ai.values()].slice(-600);
   const hs = new Map(); [...(a.hist || []), ...(b.hist || [])].forEach(x => hs.set(x.t + ":" + x.kind, x)); out.hist = [...hs.values()].sort((x, y) => x.t - y.t).slice(-80);
   out.chat = a.chat || {};
   out.updated = Math.max(a.updated || 0, b.updated || 0);
@@ -1166,8 +1168,7 @@ function viewPractice() {
   return `<header><div class="eyebrow">Practice</div><h1 style="font-size:30px;margin-top:6px">選一種方式練習</h1><p class="muted" style="margin:6px 0 0">練習模式會在每題作答後立即顯示正解和中文解析。</p></header>
   <section class="grid g2">
     <button class="mode" data-start="smart" style="border:2px solid var(--print)"><span class="part-tag">推薦 · 個人化</span><h3>今日練習</h3><span class="muted">一次出完今天的題數，依正式考試順序排列：聽力有 Part 2 和 Part 3、4 題組，閱讀有 Part 5 和 Part 6、7 題組。依你的弱點加權出題，並混入到期的錯題。</span><span class="meta">${goalQ() - doneQ() >= 15 ? `今天還有 ${goalQ() - doneQ()} 題` : "今天目標已接近完成，可加練 20 題"} · 每日題數可在總覽頁調整</span></button>
-    ${window.claude ? `<div class="mode" id="ai-card"><span class="part-tag">AI 出題</span><h3>針對弱點產生新題目</h3><span class="muted">請 Claude 依你目前最弱的文法項目（${esc(weak)}）即時寫 6 題全新的 Part 5 題目，附中文解析，產生後會存進你的題庫。</span>
-      <div class="row"><button class="btn sm print" id="ai-gen" ${sampleFn ? "" : "disabled"}>產生 6 題</button><span class="muted" id="ai-status" style="font-size:13px">${sampleFn ? `已產生 ${S.ai.length} 題` : "這個檢視無法使用 AI 出題，其他功能不受影響。"}</span></div></div>` : ""}
+    ${aiCard(weak)}
   </section>
   ${favIds().length ? `<button class="mode" data-gofav style="flex-direction:row;align-items:center;justify-content:space-between"><span><span class="part-tag">★ 我的收藏</span><h3 style="margin-top:4px">收藏題複習</h3><span class="muted">${favIds().length} 題，一次最多複習 20 題</span></span><span class="btn sm">開始</span></button>` : ""}
   <div class="eyebrow" style="margin-top:6px">分 Part 練習</div>
@@ -1175,9 +1176,71 @@ function viewPractice() {
     ${[[2, "應答問題", `${P2.length} 題 · 語音朗讀`, "聽一句問句，從三個回應選最適當的。可調整語速。", 10], [3, "簡短對話", `${P34.filter(s => s.part === 3).length} 組 · ${P34.filter(s => s.part === 3).length * 3} 題`, "兩到三人的職場對話，聽完回答 3 題，含說話者意圖題。", 2], [4, "簡短獨白", `${P34.filter(s => s.part === 4).length} 組 · ${P34.filter(s => s.part === 4).length * 3} 題`, "廣播、留言、導覽、會議發言等，聽完回答 3 題。", 2], [5, "句子填空", `${idsOf(5).length} 題`, "文法與字彙單句填空，多益閱讀的得分關鍵。", 12], [6, "段落填空", `${P6.length} 篇 · ${P6.length * 4} 題`, "短文中的詞彙、文法和句子插入題。", 2], [7, "閱讀理解", `${P7.length} 篇 · ${P7.reduce((s, x) => s + x.qs.length, 0)} 題`, "公告、e-mail、廣告、訊息對話等多益常見文體。", 3]]
       .map(([p, n, meta, d, c]) => { const cv = coverage(p); return `<button class="mode" data-part="${p}" data-n="${c}"><span class="part-tag">PART ${p}</span><h3>${n}</h3><span class="muted">${d}</span><span class="meta">${meta} · 已做過 ${cv.seen}/${cv.total}</span><span class="cov"><i style="width:${cv.seen / cv.total * 100}%"></i></span></button>`; }).join("")}
   </section>
-  <p class="muted" style="font-size:13px;margin:0">出題順序：沒做過的新題優先，其次是上次答錯的題目，最後才是最久沒做的已答對題目。題目上的標籤會註明「新題」「錯題複習」或「重複題」。某個 Part 的新題用完後就會開始重複，這時可以用 AI 出題補充。</p>`;
+  <p class="muted" style="font-size:13px;margin:0">出題順序：沒做過的新題優先，其次是上次答錯的題目，最後才是最久沒做的已答對題目。題目上的標籤會註明「新題」「錯題複習」或「重複題」。某個 Part 的新題用完後就會開始重複；Part 5 可以用 AI 出題補充。</p>`;
 }
-async function aiGenerate() {
+/* ---------- AI 出題 ---------- */
+// claude.ai 版用 Claude 的 sample 功能；網站版呼叫自己的 /api/gen（要出題密碼，金鑰放在 Netlify）
+const SITE_AI = !window.claude && /^https?:$/.test(location.protocol);
+const GEN_KEY = "toeic-gen-pass";
+const genPass = () => { try { return localStorage.getItem(GEN_KEY) || ""; } catch (e) { return ""; } };
+const aiFresh = () => S.ai.filter(q => !S.q[q.id]).length;
+// 練習題庫裡還沒做過的 Part 5 題數（含 AI 題）
+const freshP5 = () => idsOf(5).filter(id => !S.q[id]).length + aiFresh();
+let aiBusy = false;
+function aiCard(weak) {
+  const head = `<span class="part-tag">AI 出題</span><h3>針對弱點產生新題目</h3><span class="muted">請 Claude 依你目前最弱的文法項目（${esc(weak)}）即時寫全新的 Part 5 題目，附中文翻譯和解析，產生後會存進你的題庫${SITE_AI ? "並跟著同步" : ""}。</span>`;
+  if (window.claude) return `<div class="mode" id="ai-card">${head}
+      <div class="row"><button class="btn sm print" id="ai-gen" ${sampleFn ? "" : "disabled"}>產生 6 題</button><span class="muted" id="ai-status" style="font-size:13px">${sampleFn ? `已產生 ${S.ai.length} 題` : "這個檢視無法使用 AI 出題，其他功能不受影響。"}</span></div></div>`;
+  if (!SITE_AI) return "";
+  if (!genPass()) return `<div class="mode" id="ai-card">${head}
+      <div class="row"><input id="gen-pass" class="sync-input" type="password" placeholder="輸入出題密碼" autocomplete="off" aria-label="出題密碼"><button class="btn sm print" data-genpass>儲存</button></div>
+      <span class="muted" style="font-size:13px">出題密碼是你在 Netlify 設定的 GEN_PASSCODE。每台裝置輸入一次就會記住，密碼只存在這台裝置。</span></div>`;
+  return `<div class="mode" id="ai-card">${head}
+      <div class="row"><button class="btn sm print" id="ai-gen" ${aiBusy ? "disabled" : ""}>產生 8 題</button><span class="muted" id="ai-status" style="font-size:13px">${aiBusy ? "Claude 正在出題…" : `已有 ${S.ai.length} 題 AI 題，其中 ${aiFresh()} 題還沒做過`}</span></div>
+      <span class="muted" style="font-size:13px">沒做過的 Part 5 少於 15 題時，會自動在背景補 8 題。<button class="btn ghost sm" data-genpassclear style="padding:2px 10px">更換密碼</button></span></div>`;
+}
+// 網站版：向 /api/gen 要題目，回傳 Claude 寫的 JSON 文字
+async function siteGen(weak) {
+  const r = await fetch("/api/gen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pass: genPass(), weak }) });
+  if (!r.ok) { let code = "http_" + r.status; try { code = (await r.json()).error || code; } catch (e) {} throw { code }; }
+  const text = await r.text(), err = text.match(/\[\[ERROR:([\w-]+)\]\]/);
+  if (err) throw { code: err[1] };
+  return looseJson(text);
+}
+const AI_MSG = { rate_limited: "使用次數太頻繁，請稍後再試。", cancelled: "", session_expired: "登入已過期，請重新登入 Claude 後再試。", refused: "Claude 這次沒有產生題目，請再按一次。", bad_format: "這次產生的題目格式不完整，請再按一次。",
+  bad_pass: "出題密碼不對，請按「更換密碼」重新輸入。", not_configured: "網站還沒設定 API 金鑰或出題密碼（Netlify 環境變數），AI 出題暫時不能用。", daily_limit: "今天的 AI 出題次數用完了，明天再試。", bad_api_key: "Netlify 上的 API 金鑰無效，請重新設定。", truncated: "這次產生的題目被截斷了，請再按一次。" };
+// 背景自動補題：沒做過的 Part 5 少於 15 題，而且這台裝置今天自動補不到 3 次
+function aiTopUp() {
+  if (!SITE_AI || !genPass() || aiBusy || !navigator.onLine || freshP5() >= 15) return;
+  let log = {}; try { log = JSON.parse(localStorage.getItem("toeic-gen-auto") || "{}"); } catch (e) {}
+  if ((log[today()] || 0) >= 3) return;
+  try { localStorage.setItem("toeic-gen-auto", JSON.stringify({ [today()]: (log[today()] || 0) + 1 })); } catch (e) {}
+  aiGenerate({ silent: true });
+}
+async function aiGenerate(opt = {}) {
+  if (SITE_AI) {
+    if (aiBusy) return;
+    aiBusy = true; if (!session && current === "practice") render();
+    const weak = weakest(2, "G").map(w => w.k);
+    try {
+      const ok = normalizeAi(await siteGen(weak), weak[0]);
+      if (!ok.length) throw { code: "bad_format" };
+      const t = Date.now().toString(36);
+      const qs = ok.map((o, i) => Object.assign({ id: "ai-" + t + "-" + i, part: 5, ai: 1 }, o));
+      qs.forEach(addAiQ); S.ai = S.ai.concat(qs).slice(-600); save();
+      aiBusy = false;
+      if (opt.silent) { toast(`AI 補了 ${qs.length} 題新的 Part 5`); if (!session) render(); }
+      else startSession(newSession({ kind: "ai", title: "AI 弱點題", pages: qs.map(q => ({ qids: [q.id] })) }));
+    } catch (e) {
+      aiBusy = false;
+      const code = e && e.code;
+      const msg = AI_MSG[code] ?? `暫時無法產生題目（${code || "unknown"}），請稍後再試。`;
+      if (!session) render();
+      if (opt.silent) { if (code === "bad_pass" || code === "not_configured" || code === "bad_api_key") toast(msg); }
+      else { const st = $("#ai-status"); if (st) st.textContent = msg; else toast(msg); }
+    }
+    return;
+  }
   const btn = $("#ai-gen"), st = $("#ai-status");
   const weak = weakest(2, "G").map(w => w.k);
   btn.disabled = true; st.textContent = "Claude 正在出題，約需 20–60 秒…";
@@ -1193,13 +1256,13 @@ Reply with only a JSON array of objects: {"skill": "<code>", "stem": "...-------
     if (!ok.length) throw { code: "bad_format" };
     const t = Date.now().toString(36);
     const qs = ok.map((o, i) => Object.assign({ id: "ai-" + t + "-" + i, part: 5, ai: 1 }, o));
-    qs.forEach(addAiQ); S.ai = S.ai.concat(qs).slice(-60); save();
+    qs.forEach(addAiQ); S.ai = S.ai.concat(qs).slice(-600); save();
     startSession(newSession({ kind: "ai", title: "AI 弱點題", pages: qs.map(q => ({ qids: [q.id] })) }));
   } catch (e) {
     btn.disabled = false;
     const code = e && e.code;
     if (code === "not_granted" || code === "sampling_disabled") { sampleFn = null; st.textContent = "未允許使用 Claude，AI 出題已關閉。"; btn.disabled = true; }
-    else st.textContent = { rate_limited: "使用次數太頻繁，請稍後再試。", cancelled: "", session_expired: "登入已過期，請重新登入 Claude 後再試。", refused: "Claude 這次沒有產生題目，請再按一次。", bad_format: "這次產生的題目格式不完整，請再按一次。" }[code]
+    else st.textContent = AI_MSG[code]
       ?? `暫時無法產生題目（${code || "unknown"}），請稍後再試。`;
   }
 }
@@ -1225,7 +1288,11 @@ function normalizeAi(raw, fallbackSkill) {
       ans = /^[A-Da-d]$/.test(s) ? "ABCD".indexOf(s.toUpperCase()) : /^\d$/.test(s) ? +s : opts.map(String).indexOf(s);
     }
     if (!Number.isInteger(ans) || ans < 0 || ans > 3) return null;
-    return { skill: SKILLS[o.skill] && SKILLS[o.skill].group === "G" ? o.skill : fallbackSkill, stem, opts: opts.map(String), ans, expl: String(o.explanation || o.explain || "") };
+    const q = { skill: SKILLS[o.skill] && SKILLS[o.skill].group === "G" ? o.skill : fallbackSkill, stem, opts: opts.map(String), ans, expl: String(o.explanation || o.explain || "") };
+    if (typeof o.zh === "string" && o.zh) q.zh = o.zh;
+    const oz = o.optionsZh || o.optsZh;
+    if (Array.isArray(oz) && oz.length === 4) q.oz = oz.map(String);
+    return q;
   }).filter(Boolean);
 }
 
@@ -1616,6 +1683,7 @@ function finish(force) {
     if (s.kind === "diag" && !S.pre) S.pre = { at: Date.now(), lAcc: acc(lIds), rAcc: acc(rIds) };
   }
   s.result = h; S.hist.push(h); S.hist = S.hist.slice(-80); save();
+  aiTopUp();
   window.scrollTo(0, 0); render();
 }
 // 結果頁說明分數怎麼來：這次新題夠多就用這次，不夠就用長期推估，長期也不夠才用官方基準
@@ -1821,6 +1889,8 @@ document.addEventListener("click", e => {
   if (d.spagain != null) { if (!vocabQueue().length) vq = null; spStart(); return render(); }
   if (d.delword) { delete S.my[d.delword]; save(); return render(); }
   if (t.id === "ai-gen") return aiGenerate();
+  if (d.genpass != null) { const v = ($("#gen-pass") || {}).value || ""; if (!v.trim()) return toast("請先輸入出題密碼"); try { localStorage.setItem(GEN_KEY, v.trim()); } catch (e) {} render(); return aiTopUp(); }
+  if (d.genpassclear != null) { try { localStorage.removeItem(GEN_KEY); } catch (e) {} return render(); }
   if (d.vflip != null) { vflip = true; return render(); }
   if (d.vans) return vocabAnswer(d.vans === "1");
   if (d.vmore != null) { vq = vocabNew().slice(0, 10); return render(); }
@@ -1881,4 +1951,5 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 window.addEventListener("online", () => syncNow());
 initSample();
 initDownloads();
+setTimeout(aiTopUp, 3000);
 </script>

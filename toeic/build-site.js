@@ -8,7 +8,7 @@ fs.mkdirSync(ROOT, { recursive: true });
 for (const f of fs.readdirSync(ROOT)) if (!["node_modules", ".netlify", "package-lock.json", ".gitignore"].includes(f)) fs.rmSync(path.join(ROOT, f), { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, "audio"), { recursive: true });
 
-const JS = ["bank.js", "zh.js", "bank2.js", "bank3.js", "bank4.js", "vocab2.js", "listen.js", "listen2.js", "listen3.js", "mock.js", "bank5.js", "listen4.js"];
+const JS = ["bank.js", "zh.js", "bank2.js", "bank3.js", "bank4.js", "vocab2.js", "listen.js", "listen2.js", "listen3.js", "mock.js", "bank5.js", "listen4.js", "bank6.js", "listen5.js"];
 JS.forEach(f => fs.copyFileSync(path.join(SRC, f), path.join(OUT, f)));
 const audio = fs.readdirSync(path.join(SRC, "audio"));
 audio.forEach(f => fs.copyFileSync(path.join(SRC, "audio", f), path.join(OUT, "audio", f)));
@@ -80,9 +80,9 @@ self.addEventListener("fetch", e => {
 fs.copyFileSync(path.join(SRC, "README-site.md"), path.join(ROOT, "README.md"));
 // Netlify 部署設定：靜態檔在 public/，同步 function 在 netlify/functions/
 fs.mkdirSync(path.join(ROOT, "netlify", "functions"), { recursive: true });
-fs.copyFileSync(path.join(SRC, "netlify", "functions", "sync.mjs"), path.join(ROOT, "netlify", "functions", "sync.mjs"));
+for (const f of fs.readdirSync(path.join(SRC, "netlify", "functions"))) fs.copyFileSync(path.join(SRC, "netlify", "functions", f), path.join(ROOT, "netlify", "functions", f));
 fs.writeFileSync(path.join(ROOT, "netlify.toml"), '[build]\n  publish = "public"\n  functions = "netlify/functions"\n');
-fs.writeFileSync(path.join(ROOT, "package.json"), JSON.stringify({ name: "toeic-sprint-site", private: true, type: "module", dependencies: { "@netlify/blobs": "^11.1.9" } }, null, 2) + "\n");
+fs.writeFileSync(path.join(ROOT, "package.json"), JSON.stringify({ name: "toeic-sprint-site", private: true, type: "module", dependencies: { "@netlify/blobs": "^11.1.9", "@anthropic-ai/sdk": "^1.18.0" } }, null, 2) + "\n");
 fs.writeFileSync(path.join(ROOT, "deploy.cmd"), [
   "@echo off",
   "chcp 65001 >nul",
