@@ -82,7 +82,7 @@ fs.copyFileSync(path.join(SRC, "README-site.md"), path.join(ROOT, "README.md"));
 fs.mkdirSync(path.join(ROOT, "netlify", "functions"), { recursive: true });
 for (const f of fs.readdirSync(path.join(SRC, "netlify", "functions"))) fs.copyFileSync(path.join(SRC, "netlify", "functions", f), path.join(ROOT, "netlify", "functions", f));
 fs.writeFileSync(path.join(ROOT, "netlify.toml"), '[build]\n  publish = "public"\n  functions = "netlify/functions"\n');
-fs.writeFileSync(path.join(ROOT, "package.json"), JSON.stringify({ name: "toeic-sprint-site", private: true, type: "module", dependencies: { "@netlify/blobs": "^11.1.9", "@anthropic-ai/sdk": "^1.18.0" } }, null, 2) + "\n");
+fs.writeFileSync(path.join(ROOT, "package.json"), JSON.stringify({ name: "toeic-sprint-site", private: true, type: "module", dependencies: { "@netlify/blobs": "^11.1.9" } }, null, 2) + "\n");
 fs.writeFileSync(path.join(ROOT, "deploy.cmd"), [
   "@echo off",
   "chcp 65001 >nul",

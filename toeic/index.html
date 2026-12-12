@@ -519,7 +519,7 @@ const bankCount = () => Object.keys(Q).length;
 (window.ZH7 || []).forEach((z, i) => { const set = SETS["p7-" + i]; if (!set) return; set.zh = z.t; set.w = z.w; z.q.forEach((x, k) => { const q = Q[set.qids[k]]; q.zh = x[0]; q.oz = x[1]; q.ev = x[2]; }); });
 
 /* ---------- 狀態與儲存 ---------- */
-const APP_VERSION = "2026.12.12";
+const APP_VERSION = "2026.12.13";
 const LSKEY = "toeic-sprint-v1";
 const fresh = () => ({ v: 1, goal: 750, pre: null, q: {}, sk: {}, hist: [], daily: {}, vocab: {}, my: {}, ai: [], chat: {}, goalQ: 0, fav: {}, updated: 0 });
 let S = fresh();
@@ -1180,7 +1180,8 @@ function viewPractice() {
 }
 /* ---------- AI 出題 ---------- */
 // claude.ai 版用 Claude 的 sample 功能；網站版呼叫自己的 /api/gen（要出題密碼，金鑰放在 Netlify）
-const SITE_AI = !window.claude && /^https?:$/.test(location.protocol);
+// 網站版 AI 出題要付費的 API 金鑰，目前不開放；只有 claude.ai 版能用 AI 出題
+const SITE_AI = false;
 const GEN_KEY = "toeic-gen-pass";
 const genPass = () => { try { return localStorage.getItem(GEN_KEY) || ""; } catch (e) { return ""; } };
 const aiFresh = () => S.ai.filter(q => !S.q[q.id]).length;

@@ -37,8 +37,7 @@
 | 功能 | claude.ai 版 | 網站版 |
 |---|---|---|
 | 題庫、練習、模考、錯題本、單字 | 有 | 有 |
-| AI 出題 | 有 | 有（要先設定 API 金鑰，見下方） |
-| AI 問答 | 有 | 沒有 |
+| AI 出題、AI 問答 | 有 | 沒有 |
 | 同步 | 跟你的 Claude 帳號同步 | 用同步碼在你的裝置之間同步 |
 | 加到主畫面、離線使用 | 沒有 | 有 |
 
@@ -49,15 +48,3 @@
 - iPhone（Safari）：打開網址 → 分享按鈕 → 加入主畫面。
 - Android（Chrome）：打開網址 → 右上角選單 → 安裝應用程式（或加到主畫面）。
 
-## 開啟網站版的 AI 出題
-
-網站版的 AI 出題會呼叫 Claude API，費用由你的 Anthropic 帳號支付（每次 8 題，用 Claude Opus 5.5，大約幾分美元）。設定一次就好：
-
-1. 到 https://console.anthropic.com 註冊或登入，在 Settings → API Keys 建立一把金鑰，並在 Billing 儲值少量金額。
-2. 到 Netlify 網站後台：Site configuration → Environment variables，新增兩個變數：
-   - ANTHROPIC_API_KEY：剛建立的金鑰
-   - GEN_PASSCODE：自己取一組出題密碼（隨便一串你記得住、別人猜不到的字）
-3. 回到這個資料夾重新部署一次（執行 deploy.cmd），新的變數才會生效。
-4. 打開網站的「練習」頁，在「AI 出題」卡片輸入出題密碼。每台裝置輸入一次就會記住。
-
-之後只要沒做過的 Part 5 少於 15 題，網站就會自動在背景補 8 題（每台裝置一天最多自動補 3 次）。伺服器端每天最多出題 30 次，避免意外花費。金鑰只存在 Netlify，不會出現在網頁或 GitHub 上。
